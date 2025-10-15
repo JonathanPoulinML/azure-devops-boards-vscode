@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { GLOBAL_STATE } from './constants';
 import * as adoClient from './services/adoService';
 import { updatePrBody } from './services/githubService';
+import { AzureDevOpsPullRequestTreeItem } from './treeDataProvider/AzureDevOpsPullRequestTreeItem';
 import {
   BoardTreeItem,
   BoardTreeDataProvider,
@@ -12,11 +13,13 @@ import {
 } from './treeDataProvider/BoardTreeDataProvider';
 import { GitHubLinkTreeItem } from './treeDataProvider/GitHubLinkTreeItem';
 import { WorkItemTreeItem } from './treeDataProvider/WorkItemTreeItem';
-import { getWorkItemPreviewHtml, callWebHook, getSettings, openExternalUrl } from './utils';
+import { getWorkItemPreviewHtml, getAzureDevOpsPullRequestPreviewHtml, callWebHook, getSettings, openExternalUrl } from './utils';
 
 type QuickPickItem<T> = vscode.QuickPickItem & { id: string; _rawValue: T };
 
 const webviewPanels: Record<number, vscode.WebviewPanel> = {};
+let singleWorkItemPanel: vscode.WebviewPanel | null = null;
+let singlePullRequestPanel: vscode.WebviewPanel | null = null;
 
 export const registerCommands = ({
   context,
@@ -215,6 +218,35 @@ export const registerCommands = ({
     });
   }),
 
+  // Commande pour clic simple - réutilise une fenêtre unique
+  vscode.commands.registerCommand('adoBoards.previewSingle', async (item?: WorkItemTreeItem) => {
+    const id = item?.workItem?.id;
+    if (id) {
+      const workItem = (await adoClient.getWorkItems([id]))[0];
+      const title = `${id} - ${workItem.fields?.['System.Title'] || 'Work Item'}`;
+
+      if (singleWorkItemPanel) {
+        // Réutiliser la fenêtre existante
+        singleWorkItemPanel.title = title;
+        singleWorkItemPanel.webview.html = await getWorkItemPreviewHtml(workItem);
+        singleWorkItemPanel.reveal(vscode.ViewColumn.Active);
+      } else {
+        // Créer une nouvelle fenêtre unique
+        singleWorkItemPanel = vscode.window.createWebviewPanel('singleWorkItem', title, vscode.ViewColumn.Active, {
+          enableFindWidget: true,
+          enableScripts: true,
+        });
+        singleWorkItemPanel.webview.html = await getWorkItemPreviewHtml(workItem);
+        singleWorkItemPanel.onDidDispose(() => {
+          singleWorkItemPanel = null;
+        }, null, context.subscriptions);
+      }
+    } else {
+      console.error('empty workItem');
+    }
+  }),
+
+  // Commande pour bouton Preview - ouvre une nouvelle fenêtre à chaque fois
   vscode.commands.registerCommand('adoBoards.preview', async (item?: WorkItemTreeItem) => {
     const id = item?.workItem?.id;
     if (id) {
@@ -241,11 +273,112 @@ export const registerCommands = ({
 
     if (item instanceof GitHubLinkTreeItem) {
       url = item.gitHubPullRequest.url;
+    } else if (item instanceof AzureDevOpsPullRequestTreeItem) {
+      url = item.pr.url;
     } else if (item instanceof WorkItemTreeItem) {
       url = item.workItem?._links.html?.href;
     }
 
     openExternalUrl(url);
+  }),
+
+  // Commande pour clic simple sur PR - réutilise une fenêtre unique
+  vscode.commands.registerCommand('adoBoards.azureDevOpsPullRequest.previewSingle', async (item?: AzureDevOpsPullRequestTreeItem) => {
+    if (!item?.pr) {
+      console.error('No PR data available');
+      return;
+    }
+
+    const prId = item.pr.pullRequestId;
+    const title = `PR #${prId} - ${item.pr.title}`;
+
+    if (singlePullRequestPanel) {
+      // Réutiliser la fenêtre existante
+      singlePullRequestPanel.title = title;
+      try {
+        singlePullRequestPanel.webview.html = await getAzureDevOpsPullRequestPreviewHtml(item.pr);
+      } catch (error) {
+        singlePullRequestPanel.webview.html = `
+          <html>
+            <body>
+              <h1>Erreur</h1>
+              <p>Impossible de charger la prévisualisation de la pull request.</p>
+              <p>Erreur: ${error}</p>
+            </body>
+          </html>
+        `;
+      }
+      singlePullRequestPanel.reveal(vscode.ViewColumn.Active);
+    } else {
+      // Créer une nouvelle fenêtre unique
+      singlePullRequestPanel = vscode.window.createWebviewPanel(
+        'singlePullRequest', 
+        title, 
+        vscode.ViewColumn.Active, 
+        {
+          enableFindWidget: true,
+          enableScripts: true,
+        }
+      );
+      
+      try {
+        singlePullRequestPanel.webview.html = await getAzureDevOpsPullRequestPreviewHtml(item.pr);
+      } catch (error) {
+        singlePullRequestPanel.webview.html = `
+          <html>
+            <body>
+              <h1>Erreur</h1>
+              <p>Impossible de charger la prévisualisation de la pull request.</p>
+              <p>Erreur: ${error}</p>
+            </body>
+          </html>
+        `;
+      }
+      
+      singlePullRequestPanel.onDidDispose(() => {
+        singlePullRequestPanel = null;
+      }, null, context.subscriptions);
+    }
+  }),
+
+  // Commande pour bouton Preview - ouvre une nouvelle fenêtre à chaque fois
+  vscode.commands.registerCommand('adoBoards.azureDevOpsPullRequest.preview', async (item?: AzureDevOpsPullRequestTreeItem) => {
+    if (!item?.pr) {
+      console.error('No PR data available');
+      return;
+    }
+
+    const prId = item.pr.pullRequestId;
+    if (prId && webviewPanels[prId]) {
+      webviewPanels[prId].reveal(vscode.ViewColumn.Active);
+    } else if (prId) {
+      const panel = vscode.window.createWebviewPanel(
+        'prDetails', 
+        `PR #${prId}`, 
+        vscode.ViewColumn.Active, 
+        {
+          enableFindWidget: true,
+          enableScripts: true,
+        }
+      );
+      
+      try {
+        panel.webview.html = await getAzureDevOpsPullRequestPreviewHtml(item.pr);
+      } catch (error) {
+        panel.webview.html = `
+          <html>
+            <body>
+              <h1>Erreur</h1>
+              <p>Impossible de charger la prévisualisation de la pull request.</p>
+              <p>Erreur: ${error}</p>
+            </body>
+          </html>
+        `;
+      }
+      
+      panel.onDidDispose(() => delete webviewPanels[prId], null, context.subscriptions);
+      webviewPanels[prId] = panel;
+    }
   }),
 
   vscode.commands.registerCommand('adoBoards.updateItemState', async (item?: WorkItemTreeItem) => {

@@ -1,3 +1,65 @@
+/**
+ * Récupère les pull requests Azure DevOps liées à un work item.
+ * @param workItem Relations du work item
+ * @returns Tableau de PR Azure DevOps
+ */
+export const getAzureDevOpsPullRequests = async (workItem: any): Promise<import('../treeDataProvider/AzureDevOpsPullRequestTreeItem').AzureDevOpsPullRequest[]> => {
+  const { serverUrl, projectId, adoPersonalAccessToken } = getSettings();
+  const relations = workItem.relations || [];
+  const prLinks = relations.filter((rel: any) => rel.rel === 'ArtifactLink' && (rel.url?.startsWith('vstfs:///Git/PullRequest') || rel.url?.startsWith('vstfs:///Git/PullRequestId')));
+  
+  console.log('Found PR links:', prLinks.map((rel: any) => rel.url));
+  
+  const prDetails: Array<{projectId: string, repoId: string, prId: string}> = prLinks.map((rel: any) => {
+    // Format: vstfs:///Git/PullRequestId/{projectId}%2f{repoId}%2f{prId}
+    // Les IDs peuvent être des GUIDs avec des tirets
+    const match = rel.url.match(/PullRequest(?:Id)?\/([a-f0-9-]+)%2f([a-f0-9-]+)%2f(\d+)/i);
+    console.log('Trying to match URL:', rel.url, 'Result:', match);
+    return match ? { projectId: match[1], repoId: match[2], prId: match[3] } : null;
+  }).filter(Boolean);
+  
+  console.log('Parsed PR details:', prDetails);
+  
+  if (!prDetails.length) return [];
+
+  // Appel à l'API Azure DevOps pour récupérer les PR
+  const results: import('../treeDataProvider/AzureDevOpsPullRequestTreeItem').AzureDevOpsPullRequest[] = [];
+  for (const detail of prDetails) {
+    const apiUrl = `${serverUrl}/${detail.projectId}/_apis/git/repositories/${detail.repoId}/pullrequests/${detail.prId}?api-version=7.1-preview.1`;
+    console.log('Calling API:', apiUrl);
+    
+    const response = await fetch(apiUrl, {
+      headers: {
+        Authorization: `Basic ${Buffer.from(':' + adoPersonalAccessToken).toString('base64')}`,
+        Accept: 'application/json',
+      },
+    });
+    
+    console.log('API Response status:', response.status);
+    
+    if (response.ok) {
+      const pr = await response.json() as any;
+      console.log('PR data:', pr);
+      // Construire l'URL web de la PR à partir des données disponibles
+      const webUrl = pr._links?.web?.href || 
+                    `${serverUrl}/${detail.projectId}/_git/${pr.repository?.name}/pullrequest/${pr.pullRequestId}` ||
+                    pr.url || '';
+      
+      console.log('PR Web URL:', webUrl);
+      
+      results.push({
+        pullRequestId: pr.pullRequestId,
+        title: pr.title,
+        url: webUrl,
+        createdBy: pr.createdBy?.displayName || '',
+        status: pr.status,
+      });
+    } else {
+      console.error('Failed to fetch PR:', response.status, await response.text());
+    }
+  }
+  return results;
+};
 import * as azdev from 'azure-devops-node-api';
 import { CoreApi } from 'azure-devops-node-api/CoreApi';
 import { TeamContext } from 'azure-devops-node-api/interfaces/CoreInterfaces';

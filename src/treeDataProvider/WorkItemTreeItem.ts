@@ -22,5 +22,12 @@ export class WorkItemTreeItem extends vscode.TreeItem {
     if (stateIconColor) {
       this.iconPath = getItemStateIcon(stateIconColor);
     }
+
+    // Commande à exécuter lors du clic (fenêtre unique)
+    this.command = {
+      command: 'adoBoards.previewSingle',
+      title: 'Preview Work Item',
+      arguments: [this]
+    };
   }
 }

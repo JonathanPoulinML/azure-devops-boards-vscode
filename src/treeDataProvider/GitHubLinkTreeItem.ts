@@ -25,5 +25,12 @@ export class GitHubLinkTreeItem extends vscode.TreeItem {
         return new vscode.ThemeIcon('git-pull-request-closed');
       }
     })();
+
+    // Commande à exécuter lors du clic (ouvre dans le navigateur pour GitHub)
+    this.command = {
+      command: 'adoBoards.openInBrowser',
+      title: 'Open GitHub PR',
+      arguments: [this]
+    };
   }
 }

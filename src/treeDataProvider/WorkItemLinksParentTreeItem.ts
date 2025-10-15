@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 
 export enum WorkItemLinksParentType {
   GitHub = 'GitHub',
-  AzureDevOps = 'Azure DevOps',
+  AzureDevOps = 'AzureDevOps',
 }
 
 export class WorkItemLinksParentTreeItem extends vscode.TreeItem {
@@ -25,11 +25,21 @@ export class WorkItemLinksParentTreeItem extends vscode.TreeItem {
       ) {
         prev.push(url);
       }
+      if (
+        rel === 'ArtifactLink' &&
+        type === WorkItemLinksParentType.AzureDevOps &&
+        (url?.startsWith('vstfs:///Git/PullRequest') || url?.startsWith('vstfs:///Git/PullRequestId'))
+      ) {
+        prev.push(url);
+      }
       return prev;
     }, []);
 
     if (this.type === WorkItemLinksParentType.GitHub) {
       this.iconPath = new vscode.ThemeIcon('github-alt');
+    }
+    if (this.type === WorkItemLinksParentType.AzureDevOps) {
+      this.iconPath = new vscode.ThemeIcon('git-pull-request');
     }
   }
 }

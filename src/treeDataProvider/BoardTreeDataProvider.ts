@@ -3,11 +3,14 @@ import { TaskboardColumn } from 'azure-devops-node-api/interfaces/WorkInterfaces
 import { WorkItem, WorkItemTypeStateColors } from 'azure-devops-node-api/interfaces/WorkItemTrackingInterfaces';
 import * as vscode from 'vscode';
 import { STATE_ICON_COLOR_MAP } from '../constants';
+import { getAzureDevOpsPullRequests } from '../services/adoService';
+import * as adoClient from '../services/adoService';
 import { getGitHubArtifact } from '../utils';
+import { getSettings } from '../utils';
+import { AzureDevOpsPullRequestTreeItem } from './AzureDevOpsPullRequestTreeItem';
 import { GitHubLinkTreeItem } from './GitHubLinkTreeItem';
 import { WorkItemLinksParentType, WorkItemLinksParentTreeItem } from './WorkItemLinksParentTreeItem';
 import { WorkItemTreeItem } from './WorkItemTreeItem';
-import * as adoClient from '../services/adoService';
 
 export type TreeItemData = {
   id: number;
@@ -15,7 +18,7 @@ export type TreeItemData = {
   children?: TreeItemData[];
 };
 
-export type BoardTreeItem = WorkItemTreeItem | WorkItemLinksParentTreeItem | GitHubLinkTreeItem | vscode.TreeItem;
+export type BoardTreeItem = WorkItemTreeItem | WorkItemLinksParentTreeItem | GitHubLinkTreeItem | AzureDevOpsPullRequestTreeItem | vscode.TreeItem;
 
 export type FilterByOption = { itemId?: number; assignee?: string; state?: string };
 
@@ -116,19 +119,31 @@ export class BoardTreeDataProvider implements vscode.TreeDataProvider<BoardTreeI
               this._taskBoardColumnsOrder.indexOf(this.getColumnName(b.workItem)),
           ) || [];
 
-      // prepend pr parent tree item
-      const prParentItem = new WorkItemLinksParentTreeItem(treeItem.workItem, WorkItemLinksParentType.GitHub);
-      return prParentItem.prLinks.length ? [prParentItem, ...children] : children;
+      // prepend pr parent tree item selon le provider
+      const { pullRequestProvider } = getSettings();
+      let prParentItem: WorkItemLinksParentTreeItem | undefined;
+      if (pullRequestProvider === 'GitHub') {
+        prParentItem = new WorkItemLinksParentTreeItem(treeItem.workItem, WorkItemLinksParentType.GitHub);
+      } else if (pullRequestProvider === 'AzureDevOps') {
+        prParentItem = new WorkItemLinksParentTreeItem(treeItem.workItem, WorkItemLinksParentType.AzureDevOps);
+      }
+      return prParentItem && prParentItem.prLinks.length ? [prParentItem, ...children] : children;
     }
 
     // pull request
+    // PR GitHub ou Azure DevOps selon la config
+    const { pullRequestProvider } = getSettings();
     if (
       treeItem instanceof WorkItemLinksParentTreeItem &&
-      treeItem.type === WorkItemLinksParentType.GitHub &&
       treeItem.workItem.id
     ) {
-      const prs = await getGitHubArtifact(treeItem.workItem.id, treeItem.prLinks);
-      return prs?.map((pr) => new GitHubLinkTreeItem(treeItem.workItem, pr));
+      if (pullRequestProvider === 'GitHub' && treeItem.type === WorkItemLinksParentType.GitHub) {
+        const prs = await getGitHubArtifact(treeItem.workItem.id, treeItem.prLinks);
+        return prs?.map((pr) => new GitHubLinkTreeItem(treeItem.workItem, pr));
+      } else if (pullRequestProvider === 'AzureDevOps' && treeItem.type === WorkItemLinksParentType.AzureDevOps) {
+        const prs = await getAzureDevOpsPullRequests(treeItem.workItem);
+        return prs?.map((pr) => new AzureDevOpsPullRequestTreeItem(pr));
+      }
     }
   }
 

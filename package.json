@@ -3,7 +3,7 @@
   "displayName": "Azure DevOps Boards",
   "description": "A VS Code extension that integrates Azure DevOps Boards view.",
   "publisher": "ztt25",
-  "version": "0.0.7",
+  "version": "0.1.0",
   "repository": {
     "url": "https://github.com/ztt25/azure-devops-boards-vscode"
   },
@@ -48,6 +48,13 @@
         },
         "adoBoards.webHook.pullRequestReadyForReview": {
           "type": "string"
+        }
+        ,
+        "adoBoards.pullRequestProvider": {
+          "type": "string",
+          "enum": ["GitHub", "AzureDevOps"],
+          "default": "GitHub",
+          "markdownDescription": "Choisissez le fournisseur de pull request à afficher dans la vue Sprint : `GitHub` ou `AzureDevOps`."
         }
       }
     },
@@ -113,6 +120,10 @@
         "title": "Assign to..."
       },
       {
+        "command": "adoBoards.previewSingle",
+        "title": "Preview Single"
+      },
+      {
         "command": "adoBoards.preview",
         "title": "Preview",
         "icon": "$(open-preview)"
@@ -140,6 +151,19 @@
       {
         "command": "adoBoards.pullRequest.readyForReview",
         "title": "Ready for Review"
+      },
+      {
+        "command": "adoBoards.azureDevOpsPullRequest.openInBrowser",
+        "title": "Open in Browser"
+      },
+      {
+        "command": "adoBoards.azureDevOpsPullRequest.previewSingle",
+        "title": "Preview Single PR"
+      },
+      {
+        "command": "adoBoards.azureDevOpsPullRequest.preview",
+        "title": "Preview",
+        "icon": "$(open-preview)"
       }
     ],
     "viewsContainers": {
@@ -181,6 +205,10 @@
           "when": "false"
         },
         {
+          "command": "adoBoards.previewSingle",
+          "when": "false"
+        },
+        {
           "command": "adoBoards.preview",
           "when": "false"
         },
@@ -206,6 +234,10 @@
         },
         {
           "command": "adoBoards.pullRequest.readyForReview",
+          "when": "false"
+        },
+        {
+          "command": "adoBoards.azureDevOpsPullRequest.previewSingle",
           "when": "false"
         },
         {
@@ -290,7 +322,12 @@
         },
         {
           "command": "adoBoards.openInBrowser",
-          "when": "view == adoSprintView && (viewItem == 'parentTaskItem' || viewItem == 'childTaskItem' || viewItem == 'githubPullRequest')",
+          "when": "view == adoSprintView && (viewItem == 'parentTaskItem' || viewItem == 'childTaskItem' || viewItem == 'githubPullRequest' || viewItem == 'azureDevOpsPullRequest')",
+          "group": "inline"
+        },
+        {
+          "command": "adoBoards.azureDevOpsPullRequest.preview",
+          "when": "view == adoSprintView && viewItem == 'azureDevOpsPullRequest'",
           "group": "inline"
         },
         {

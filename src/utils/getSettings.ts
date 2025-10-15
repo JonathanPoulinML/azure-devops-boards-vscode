@@ -10,6 +10,7 @@ type Settings = {
     workItemStateChange?: { url: string; watchStates: string[] };
     pullRequestReadyForReview?: string;
   };
+  pullRequestProvider: 'GitHub' | 'AzureDevOps';
 };
 
 export function getSettings(): Settings {
@@ -21,6 +22,7 @@ export function getSettings(): Settings {
   const defaultInitialTasks = JSON.parse(config.get<string>('defaultInitialTasks') || '[]');
   const workItemStateChange = JSON.parse(config.get<string>('webHook.workItemStateChange') || '{}');
   const pullRequestReadyForReview = config.get<string>('webHook.pullRequestReadyForReview');
+  const pullRequestProvider = (config.get<string>('pullRequestProvider') as 'GitHub' | 'AzureDevOps') || 'GitHub';
 
   if (!adoPersonalAccessToken || !serverUrl || !projectId) {
     throw new Error('Missing required settings.');
@@ -36,5 +38,6 @@ export function getSettings(): Settings {
       workItemStateChange,
       pullRequestReadyForReview,
     },
+    pullRequestProvider,
   };
 }
